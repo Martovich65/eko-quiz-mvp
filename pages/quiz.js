@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { skinConcerns } from '../lib/skin-concerns';
 
 function normalizeUkrainianMobile(value) {
   const input = value.trim();
@@ -130,9 +131,16 @@ export default function Quiz({ preview }) {
   };
 
   // Крок 2
-  const selectMainProblem = (value) => {
-    saveAnswer('mainProblem', value);
-    setStep(4);
+  const selectedConcerns = answers.mainProblem ?? [];
+
+  const toggleConcern = (value) => {
+    setAnswers((previous) => {
+      const selected = previous.mainProblem ?? [];
+      const next = selected.includes(value)
+        ? selected.filter((concern) => concern !== value)
+        : [...selected, value];
+      return { ...previous, mainProblem: next };
+    });
   };
 
   // Крок 3
@@ -314,19 +322,18 @@ export default function Quiz({ preview }) {
       {step === 3 && (
         <div>
           <h2>Крок 2 із 8</h2>
-          <h3>Яка ваша головна проблема?</h3>
+          <h3>Що вас турбує у стані шкіри?</h3>
+          <p>Позначте всі варіанти, які вас турбують. Можна вибрати кілька або всі.</p>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '320px', margin: '20px auto' }}>
-            <button onClick={() => selectMainProblem('Акне / Висипання')}>Акне / Висипання</button>
-            <button onClick={() => selectMainProblem('Постакне')}>Постакне</button>
-            <button onClick={() => selectMainProblem('Розширені пори')}>Розширені пори</button>
-            <button onClick={() => selectMainProblem('Купероз')}>Купероз</button>
-            <button onClick={() => selectMainProblem('Зморшки')}>Зморшки</button>
-            <button onClick={() => selectMainProblem('Чутливість')}>Чутливість</button>
-            <button onClick={() => selectMainProblem('Пігментація')}>Пігментація</button>
-            <button onClick={() => selectMainProblem('Набряки')}>Набряки</button>
-            <button onClick={() => selectMainProblem('Тьмяний колір')}>Тьмяний колір</button>
+          <div role="group" aria-label="Що вас турбує у стані шкіри?" style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '320px', margin: '20px auto', textAlign: 'left' }}>
+            {skinConcerns.map((concern) => (
+              <label key={concern} style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '40px' }}>
+                <input type="checkbox" checked={selectedConcerns.includes(concern)} onChange={() => toggleConcern(concern)} />
+                {concern}
+              </label>
+            ))}
           </div>
+          <button type="button" disabled={!selectedConcerns.length} onClick={() => setStep(4)}>Далі</button>
         </div>
       )}
 
@@ -475,7 +482,7 @@ export default function Quiz({ preview }) {
           </h2>
 
           <p><strong>Тип шкіри:</strong> {answers.skinType}</p>
-          <p><strong>Головна проблема:</strong> {answers.mainProblem}</p>
+          <p><strong>Що вас турбує:</strong> {selectedConcerns.join(', ')}</p>
           <p><strong>Реакція на воду:</strong> {answers.waterReaction}</p>
           <p><strong>Бажаний результат:</strong> {answers.desiredResult}</p>
           <p><strong>Вік:</strong> {answers.age}</p>
