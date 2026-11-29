@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Vary', 'Origin');
 
-  if (!process.env.SKIN_RESULTS_SECRET) return res.status(503).json({ error: 'Unavailable' });
+  if (!process.env.SKIN_RESULTS_SECRET || !process.env.SKIN_HANDOFF_SIGNING_KEY) return res.status(503).json({ error: 'Unavailable' });
 
   try {
     if (req.headers.origin === previewOrigin) {
