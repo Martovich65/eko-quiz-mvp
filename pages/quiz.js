@@ -210,6 +210,7 @@ export default function Quiz({ preview }) {
 
   return (
     <div
+      className="forever-quiz"
       style={{
         padding: '20px',
         textAlign: 'center',
@@ -525,6 +526,101 @@ export default function Quiz({ preview }) {
           {resultStatus === 'error' && <p role="alert">Не вдалося відкрити результат. Спробуйте ще раз.</p>}
         </div>
       )}
+      <style jsx global>{`
+        @font-face {
+          font-family: Assistant;
+          src: local('Assistant'), url('https://fonts.gstatic.com/s/assistant/v24/2sDcZGJYnIjSi6H75xkzaGW5.woff2') format('woff2');
+          font-weight: 400 700;
+          font-display: swap;
+          unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F;
+        }
+
+        body:has(.forever-quiz) { margin: 0; }
+
+        .forever-quiz {
+          --quiz-ink: #2f2c3e;
+          --quiz-accent: #63213f;
+          --quiz-rose: #f9edf2;
+          --quiz-border: #ad8a9b;
+          box-sizing: border-box;
+          min-height: 100vh;
+          padding: clamp(16px, 4vw, 36px) !important;
+          background: var(--quiz-rose);
+          color: var(--quiz-ink);
+          font: 400 17px/1.55 Assistant, Arial, sans-serif !important;
+        }
+
+        .forever-quiz > div {
+          box-sizing: border-box;
+          max-width: 660px;
+          margin: 0 auto;
+          padding: clamp(20px, 5vw, 44px);
+          background: #fff;
+          border: 1px solid #ead6df;
+          border-radius: 18px;
+        }
+
+        .forever-quiz h1, .forever-quiz h2, .forever-quiz h3 {
+          color: var(--quiz-ink);
+          line-height: 1.2;
+          margin: 0 0 16px;
+        }
+        .forever-quiz h1 { font-size: clamp(26px, 5vw, 40px); }
+        .forever-quiz h2 { font-size: clamp(21px, 4vw, 30px); }
+        .forever-quiz h3 { font-size: clamp(20px, 4vw, 26px); }
+        .forever-quiz p { overflow-wrap: anywhere; }
+
+        .forever-quiz button {
+          box-sizing: border-box;
+          min-height: 46px;
+          max-width: 100%;
+          padding: 10px 18px;
+          border: 1px solid var(--quiz-accent) !important;
+          border-radius: 10px !important;
+          background: var(--quiz-accent) !important;
+          color: #fff !important;
+          font: 700 16px/1.3 Assistant, Arial, sans-serif !important;
+          cursor: pointer;
+        }
+        .forever-quiz div > div > button:not([type]) {
+          background: #fff !important;
+          color: var(--quiz-accent) !important;
+        }
+        .forever-quiz button:enabled:hover { box-shadow: inset 0 0 0 2px currentColor; }
+        .forever-quiz button:disabled { opacity: .55; cursor: default !important; }
+
+        .forever-quiz input:not([type='checkbox']) {
+          min-height: 46px;
+          border-color: var(--quiz-border) !important;
+          border-radius: 10px !important;
+          color: var(--quiz-ink);
+          font: inherit;
+        }
+        .forever-quiz input[aria-invalid='true'] { border-color: #a1213a !important; }
+        .forever-quiz input[type='checkbox'] {
+          width: 18px;
+          height: 18px;
+          margin: 0 8px 0 0;
+          accent-color: var(--quiz-accent);
+          vertical-align: middle;
+        }
+        .forever-quiz [role='group'] > label {
+          box-sizing: border-box;
+          padding: 8px 12px;
+          border: 1px solid var(--quiz-border);
+          border-radius: 10px;
+          cursor: pointer;
+        }
+        .forever-quiz [role='group'] > label:has(input:checked) {
+          border-color: var(--quiz-accent);
+          background: var(--quiz-rose);
+        }
+        .forever-quiz :is(button, input):focus-visible {
+          outline: 2px solid var(--quiz-accent);
+          outline-offset: 3px;
+        }
+        .forever-quiz :is(video, img) { max-width: 100%; border-radius: 12px; }
+      `}</style>
     </div>
   );
 }
