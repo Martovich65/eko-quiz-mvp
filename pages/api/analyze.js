@@ -1,11 +1,15 @@
-import { sealAnalysis } from "./quiz/result";
+import { sealAnalysis } from "../../lib/personal-skin-results";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  const { image } = req.body ?? {};
+  const { image, faceppConsent } = req.body ?? {};
   if (typeof image !== "string" || !image.trim()) {
     return res.status(400).json({ success: false, error: "Image required" });
+  }
+
+  if (process.env.VERCEL_ENV === "preview" && (!process.env.SKIN_RESULTS_SECRET || faceppConsent !== true)) {
+    return res.status(400).json({ success: false, error: "Preview consent or configuration missing" });
   }
 
   const apiKey = process.env.FACEPP_API_KEY;
@@ -17,6 +21,7 @@ export default async function handler(req, res) {
   try {
     const response = await fetch("https://api-us.faceplusplus.com/facepp/v1/skinanalyze", {
       method: "POST",
+      signal: AbortSignal.timeout(20000),
       body: new URLSearchParams({
         api_key: apiKey,
         api_secret: apiSecret,

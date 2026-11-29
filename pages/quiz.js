@@ -11,10 +11,19 @@ function normalizeUkrainianMobile(value) {
   return '+38' + national;
 }
 
-export default function Quiz() {
+export function getServerSideProps() {
+  return { props: { preview: process.env.VERCEL_ENV === 'preview' } };
+}
+
+export default function Quiz({ preview }) {
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [faceppConsent, setFaceppConsent] = useState(false);
+  const [storageConsent, setStorageConsent] = useState(false);
+  const [crmConsent, setCrmConsent] = useState(false);
+  const [scanError, setScanError] = useState(false);
+  const submitting = useRef(false);
   const [analysisToken, setAnalysisToken] = useState(null);
   const [resultStatus, setResultStatus] = useState('idle');
   const [answers, setAnswers] = useState({});
@@ -78,6 +87,7 @@ export default function Quiz() {
   // Анализ фото
   const runAnalysis = async () => {
     setLoading(true);
+    setScanError(false);
 
     try {
       const res = await fetch('/api/analyze', {
@@ -87,16 +97,19 @@ export default function Quiz() {
         },
         body: JSON.stringify({
           image: photo,
+          faceppConsent,
         }),
       });
 
       const data = await res.json();
 
-      setAnalysisToken(res.ok && data.success ? data.analysisToken ?? null : null);
+      if (preview && (!res.ok || !data.analysisToken)) throw new Error('Face++ scan failed');
+      setAnalysisToken(data.analysisToken ?? null);
+      setPhoto(null);
       setStep(2);
-    } catch (e) {
-      // Даже при ошибке продолжаем
-      setStep(2);
+    } catch {
+      if (preview) setScanError(true);
+      else setStep(2);
     } finally {
       setLoading(false);
     }
@@ -157,18 +170,20 @@ export default function Quiz() {
   const canContinue = Boolean(nameInput.trim() && isEmailValid && phone);
 
   const openResult = async () => {
+    if (submitting.current || (preview && !storageConsent)) return;
+    submitting.current = true;
     setResultStatus('loading');
     try {
-      const { skinType, mainProblem, desiredResult } = answers;
       const response = await fetch('/api/quiz/result', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analysisToken, skinType, mainProblem, desiredResult }),
+        body: JSON.stringify({ analysisToken, answers, consent: { storage: storageConsent, crm: crmConsent } }),
       });
       if (!response.ok) throw new Error('Result unavailable');
       const { url } = await response.json();
       window.location.assign(url);
     } catch {
+      submitting.current = false;
       setResultStatus('error');
     }
   };
@@ -198,7 +213,12 @@ export default function Quiz() {
         <div>
           <h1>Еко краса AI: Аналіз шкіри</h1>
 
+          {preview && <p><label><input type="checkbox" checked={faceppConsent}
+            onChange={(event) => setFaceppConsent(event.target.checked)} />
+            Я погоджуюся на передачу селфі сервісу Face++ для аналізу видимих ознак шкіри.
+          </label></p>}
           <button
+            disabled={preview && !faceppConsent}
             onClick={startCamera}
             style={{
               padding: '15px 30px',
@@ -444,6 +464,8 @@ export default function Quiz() {
         </div>
       )}
 
+      {step === 1 && scanError && <p role="alert">Face++ не зміг обробити фото. Спробуйте ще раз або зробіть нове селфі.</p>}
+
       {/* Экран проверки */}
       {step === 9 && (
         <div>
@@ -462,10 +484,20 @@ export default function Quiz() {
           <p><strong>E-mail:</strong> {answers.email}</p>
           <p><strong>Номер телефону:</strong> {answers.phone}</p>
 
+          {preview && <>
+            <p><label><input type="checkbox" checked={storageConsent}
+              onChange={(event) => setStorageConsent(event.target.checked)} />
+              Я погоджуюся на збереження результатів Face++, відповідей і контактів для підготовки консультації та повторного доступу.
+            </label></p>
+            <p><label><input type="checkbox" checked={crmConsent}
+              onChange={(event) => setCrmConsent(event.target.checked)} />
+              Я погоджуюся на передачу контактів і підсумку анкети та аналізу в Shopify для консультації.
+            </label></p>
+          </>}
           <button
             type="button"
             onClick={openResult}
-            disabled={resultStatus === 'loading'}
+            disabled={resultStatus === 'loading' || (preview && !storageConsent)}
             style={{
               width: '100%',
               maxWidth: '360px',
