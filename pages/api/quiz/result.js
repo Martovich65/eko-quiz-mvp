@@ -1,16 +1,19 @@
+import { publicQuiz, resultsEnabled } from '../../../lib/quiz-environment';
 import { readResult, previewOrigin, recordCrmStatus, saveResult, summarize, validateSubmission } from '../../../lib/personal-skin-results';
 import { createQuizCustomer } from '../../../lib/shopify-quiz-customer';
 
 export default async function handler(req, res) {
-  if (process.env.VERCEL_ENV !== 'preview') return res.status(404).end();
+  if (!resultsEnabled) return res.status(404).end();
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Vary', 'Origin');
 
   if (!process.env.SKIN_RESULTS_SECRET || !process.env.SKIN_HANDOFF_SIGNING_KEY) return res.status(503).json({ error: 'Unavailable' });
 
+  if (publicQuiz && !process.env.DATABASE_URL) return res.status(503).json({ error: "Unavailable" });
+
   try {
-    if (req.headers.origin === previewOrigin) {
+    if (!publicQuiz && req.headers.origin === previewOrigin) {
       res.setHeader('Access-Control-Allow-Origin', previewOrigin);
       if (req.method !== 'POST') return res.status(405).end();
       const data = await readResult(req.body);

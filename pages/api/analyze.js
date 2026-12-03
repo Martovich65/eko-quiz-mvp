@@ -1,3 +1,5 @@
+import { reservePublicAnalysis } from '../../lib/public-analysis-limit';
+import { publicQuiz, resultsEnabled } from '../../lib/quiz-environment';
 import { sealAnalysis } from "../../lib/personal-skin-results";
 
 export default async function handler(req, res) {
@@ -8,14 +10,31 @@ export default async function handler(req, res) {
     return res.status(400).json({ success: false, error: "Image required" });
   }
 
-  if (process.env.VERCEL_ENV === "preview" && (!process.env.SKIN_RESULTS_SECRET || faceppConsent !== true)) {
+  if (resultsEnabled && (!process.env.SKIN_RESULTS_SECRET || faceppConsent !== true)) {
     return res.status(400).json({ success: false, error: "Preview consent or configuration missing" });
+  }
+
+  if (publicQuiz && (!process.env.DATABASE_URL || !process.env.SKIN_HANDOFF_SIGNING_KEY)) {
+    return res.status(503).json({ success: false, error: "Quiz configuration incomplete" });
   }
 
   const apiKey = process.env.FACEPP_API_KEY;
   const apiSecret = process.env.FACEPP_API_SECRET;
   if (!apiKey || !apiSecret) {
     return res.status(503).json({ success: false, error: "Face++ is not configured" });
+  }
+
+  if (publicQuiz) {
+    const address = req.headers['x-vercel-forwarded-for'];
+    if (typeof address !== 'string' || !address.trim()) return res.status(403).json({ success: false });
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2500000) {
+      return res.status(400).json({ success: false, error: "Unsupported photograph" });
+    }
+    try {
+      if (!await reservePublicAnalysis(address)) return res.status(429).json({ success: false, error: "Please retry shortly" });
+    } catch {
+      return res.status(503).json({ success: false, error: "Analysis temporarily unavailable" });
+    }
   }
 
   try {
@@ -45,7 +64,8 @@ export default async function handler(req, res) {
       return res.status(422).json({ success: false, error: "Face++ returned no recognized skin result", diagnostics });
     }
 
-    return res.status(200).json({ success: true, details: result, diagnostics, analysisToken: process.env.VERCEL_ENV === 'preview' ? sealAnalysis(result) : undefined });
+    if (publicQuiz) return res.status(200).json({ success: true, analysisToken: sealAnalysis(result) });
+    return res.status(200).json({ success: true, details: result, diagnostics, analysisToken: resultsEnabled ? sealAnalysis(result) : undefined });
   } catch {
     return res.status(502).json({ success: false, error: "Face++ response unavailable" });
   }

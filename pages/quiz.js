@@ -1,3 +1,4 @@
+import { resultsEnabled } from '../lib/quiz-environment';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { skinConcerns } from '../lib/skin-concerns';
 
@@ -13,7 +14,7 @@ function normalizeUkrainianMobile(value) {
 }
 
 export function getServerSideProps() {
-  return { props: { preview: process.env.VERCEL_ENV === 'preview' } };
+  return { props: { preview: resultsEnabled } };
 }
 
 export default function Quiz({ preview }) {
