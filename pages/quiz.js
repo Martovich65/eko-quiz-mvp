@@ -25,6 +25,8 @@ export default function Quiz({ preview }) {
   const [storageConsent, setStorageConsent] = useState(false);
   const [crmConsent, setCrmConsent] = useState(false);
   const [scanError, setScanError] = useState(false);
+  const questionnaireId = useRef(null);
+  const photoSubmitted = useRef(false);
   const submitting = useRef(false);
   const [analysisToken, setAnalysisToken] = useState(null);
   const [resultStatus, setResultStatus] = useState('idle');
@@ -48,6 +50,7 @@ export default function Quiz({ preview }) {
   }, []);
 
   const startCamera = async () => {
+    setScanError(false);
     setStep(1);
     setPhoto(null);
     setCameraReady(false);
@@ -86,10 +89,18 @@ export default function Quiz({ preview }) {
     streamRef.current = null;
   };
 
+  const continueWithoutPhoto = () => {
+    questionnaireId.current ??= crypto.randomUUID();
+    setAnalysisToken(null);
+    setPhoto(null);
+    setStep(2);
+  };
+
   // Анализ фото
   const runAnalysis = async () => {
     setLoading(true);
     setScanError(false);
+    photoSubmitted.current = faceppConsent;
 
     try {
       const res = await fetch('/api/analyze', {
@@ -106,6 +117,7 @@ export default function Quiz({ preview }) {
       const data = await res.json();
 
       if (preview && (!res.ok || !data.analysisToken)) throw new Error('Face++ scan failed');
+      questionnaireId.current = null;
       setAnalysisToken(data.analysisToken ?? null);
       setPhoto(null);
       setStep(2);
@@ -140,7 +152,7 @@ export default function Quiz({ preview }) {
       const next = selected.includes(value)
         ? selected.filter((concern) => concern !== value)
         : [...selected, value];
-      return { ...previous, mainProblem: next };
+      return { ...previous, mainProblem: next, primaryConcern: next.includes(previous.primaryConcern) ? previous.primaryConcern : undefined };
     });
   };
 
@@ -186,7 +198,7 @@ export default function Quiz({ preview }) {
       const response = await fetch('/api/quiz/result', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analysisToken, answers, consent: { storage: storageConsent, crm: crmConsent } }),
+        body: JSON.stringify({ analysisToken, questionnaireId: questionnaireId.current, answers, consent: { storage: storageConsent, crm: crmConsent, facepp: photoSubmitted.current } }),
       });
       if (!response.ok) throw new Error('Result unavailable');
       const { url } = await response.json();
@@ -237,6 +249,7 @@ export default function Quiz({ preview }) {
           >
             Почати тест
           </button>
+          {preview && <p><button type="button" onClick={continueWithoutPhoto}>Пройти анкету без фото</button></p>}
         </div>
       )}
 
@@ -302,6 +315,9 @@ export default function Quiz({ preview }) {
               </button>
             </>
           )}
+          {preview && (scanError || cameraError) && (
+            <p><button type="button" onClick={continueWithoutPhoto}>Продовжити за анкетою без фото</button></p>
+          )}
         </div>
       )}
 
@@ -335,7 +351,19 @@ export default function Quiz({ preview }) {
               </label>
             ))}
           </div>
-          <button type="button" disabled={!selectedConcerns.length} onClick={() => setStep(4)}>Далі</button>
+          {selectedConcerns.length > 1 && (
+            <fieldset style={{ maxWidth: '320px', margin: '20px auto', textAlign: 'left' }}>
+              <legend>Що для вас найважливіше зараз?</legend>
+              {selectedConcerns.map((concern) => (
+                <label key={concern} style={{ display: 'block', padding: '8px 0' }}>
+                  <input type="radio" name="primary-concern" checked={answers.primaryConcern === concern}
+                    onChange={() => saveAnswer('primaryConcern', concern)} /> {concern}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <button type="button" disabled={!selectedConcerns.length || (selectedConcerns.length > 1 && !answers.primaryConcern)}
+            onClick={() => setStep(4)}>Далі</button>
         </div>
       )}
 
@@ -485,6 +513,7 @@ export default function Quiz({ preview }) {
 
           <p><strong>Тип шкіри:</strong> {answers.skinType}</p>
           <p><strong>Що вас турбує:</strong> {selectedConcerns.join(', ')}</p>
+          <p><strong>Головний пріоритет:</strong> {answers.primaryConcern ?? selectedConcerns[0]}</p>
           <p><strong>Реакція на воду:</strong> {answers.waterReaction}</p>
           <p><strong>Бажаний результат:</strong> {answers.desiredResult}</p>
           <p><strong>Вік:</strong> {answers.age}</p>
@@ -496,11 +525,11 @@ export default function Quiz({ preview }) {
           {preview && <>
             <p><label><input type="checkbox" checked={storageConsent}
               onChange={(event) => setStorageConsent(event.target.checked)} />
-              Я погоджуюся на збереження результатів Face++, відповідей і контактів для підготовки консультації та повторного доступу.
+              Я погоджуюся на збереження відповідей, контактів{analysisToken ? ' і результатів Face++' : ''} для підготовки консультації та повторного доступу.
             </label></p>
             <p><label><input type="checkbox" checked={crmConsent}
               onChange={(event) => setCrmConsent(event.target.checked)} />
-              Я погоджуюся на передачу контактів і підсумку анкети та аналізу в Shopify для консультації.
+              Я погоджуюся на передачу контактів і підсумку анкети{analysisToken ? ' та аналізу' : ''} в Shopify для консультації.
             </label></p>
           </>}
           <button

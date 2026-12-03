@@ -1,6 +1,6 @@
 import { reservePublicAnalysis } from '../../lib/public-analysis-limit';
 import { publicQuiz, resultsEnabled } from '../../lib/quiz-environment';
-import { sealAnalysis } from "../../lib/personal-skin-results";
+import { normalizeScan, sealAnalysis } from "../../lib/personal-skin-results";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -60,12 +60,13 @@ export default async function handler(req, res) {
     if (!response.ok || !data || data.error_message) {
       return res.status(502).json({ success: false, error: "Face++ request failed", diagnostics });
     }
-    if (!diagnostics.resultFields.length) {
+    const validated = normalizeScan(result);
+    if (resultsEnabled ? !Object.keys(validated).length : !diagnostics.resultFields.length) {
       return res.status(422).json({ success: false, error: "Face++ returned no recognized skin result", diagnostics });
     }
 
-    if (publicQuiz) return res.status(200).json({ success: true, analysisToken: sealAnalysis(result) });
-    return res.status(200).json({ success: true, details: result, diagnostics, analysisToken: resultsEnabled ? sealAnalysis(result) : undefined });
+    if (publicQuiz) return res.status(200).json({ success: true, analysisToken: sealAnalysis(validated) });
+    return res.status(200).json({ success: true, details: result, diagnostics, analysisToken: resultsEnabled ? sealAnalysis(validated) : undefined });
   } catch {
     return res.status(502).json({ success: false, error: "Face++ response unavailable" });
   }
