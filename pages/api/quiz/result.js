@@ -1,6 +1,6 @@
 import { publicQuiz, resultsEnabled } from '../../../lib/quiz-environment';
-import { readResult, previewOrigin, recordCrmStatus, saveResult, summarize, validateSubmission } from '../../../lib/personal-skin-results';
-import { createQuizCustomer } from '../../../lib/shopify-quiz-customer';
+import { claimCrmDelivery, getCrmStatus, readResult, previewOrigin, recordCrmStatus, saveResult, summarize, validateSubmission } from '../../../lib/personal-skin-results';
+import { CrmError, createQuizCustomer } from '../../../lib/shopify-quiz-customer';
 
 export default async function handler(req, res) {
   if (!resultsEnabled) return res.status(404).end();
@@ -25,15 +25,23 @@ export default async function handler(req, res) {
     const submission = validateSubmission(req.body);
     if (!submission) return res.status(400).json({ error: 'Invalid or expired submission' });
     const result = await saveResult(submission);
-    if (result.inserted && submission.payload.consent.crm) {
-      const { contact, consent } = submission.payload;
-      const summary = summarize(submission.payload);
-      const status = await createQuizCustomer({
-        contact, resultId: submission.id, consent, summary,
-      }).catch(() => 'failed');
-      await recordCrmStatus(submission.id, status).catch(() => {});
+    const { contact, consent } = result.payload;
+    let status = 'not_requested';
+    if (consent.crm) {
+      const claim = await claimCrmDelivery(submission.id);
+      if (claim) {
+        const summary = summarize(result.payload);
+        status = await createQuizCustomer({contact, resultId: submission.id, consent, summary})
+          .catch((error) => error instanceof CrmError ? error.status : 'shopify_unavailable');
+        await recordCrmStatus(submission.id, claim, status);
+        if (status !== 'saved') console.warn('quiz_crm_delivery', status);
+      } else {
+        status = await getCrmStatus(submission.id) ?? 'pending';
+      }
     }
-    return res.status(200).json({ url: result.url });
+    const crm = status === 'saved' || status === 'not_requested' ? status :
+      status === 'contact_conflict' || status === 'shopify_validation' ? 'needs_review' : 'pending';
+    return res.status(200).json({ url: result.url, crm });
   } catch {
     return res.status(503).json({ error: 'Result service unavailable' });
   }

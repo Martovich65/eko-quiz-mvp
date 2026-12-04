@@ -34,8 +34,21 @@ export default async function handler(req, res) {
       return res.status(503).json({ ready: false, stage: "shopify_authorization" });
     }
 
-    const ready = scopes.some(({ handle }) => handle === "write_customers");
-    return res.status(ready ? 200 : 503).json({ ready, stage: ready ? "complete" : "customer_write_scope" });
+    if (!scopes.some(({ handle }) => handle === "write_customers")) {
+      return res.status(503).json({ ready: false, stage: "customer_write_scope" });
+    }
+    const check = await fetch(`https://${shop}/admin/api/2026-07/graphql.json`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": accessToken },
+      body: JSON.stringify({ query: "{ customers(first: 1) { nodes { email phone firstName } } }" }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const dataCheck = await check.json();
+    if (dataCheck.errors?.some(({ extensions }) => extensions?.code === "ACCESS_DENIED")) {
+      return res.status(503).json({ ready: false, stage: "protected_customer_data" });
+    }
+    const ready = check.ok && !dataCheck.errors?.length && Array.isArray(dataCheck.data?.customers?.nodes);
+    return res.status(ready ? 200 : 503).json({ ready, stage: ready ? "read_access_confirmed" : "shopify_customer_read" });
   } catch {
     return res.status(503).json({ ready: false, stage: "shopify_connection" });
   }

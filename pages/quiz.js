@@ -73,6 +73,7 @@ export default function Quiz({ preview }) {
   const submitting = useRef(false);
   const [analysisToken, setAnalysisToken] = useState(null);
   const [resultStatus, setResultStatus] = useState('idle');
+  const [pendingResult, setPendingResult] = useState(null);
   const [answers, setAnswers] = useState({});
   const [nameInput, setNameInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
@@ -248,10 +249,16 @@ export default function Quiz({ preview }) {
         body: JSON.stringify({ analysisToken, questionnaireId: questionnaireId.current, answers, consent: { storage: storageConsent, crm: crmConsent, facepp: photoSubmitted.current } }),
       });
       if (!response.ok) throw new Error('Result unavailable');
-      const { url } = await response.json();
+      const { url, crm } = await response.json();
       const destination = photoForResult.current
         ? await addSelfieToResult(url, photoForResult.current).catch(() => url)
         : url;
+      if (crm === 'pending' || crm === 'needs_review') {
+        setPendingResult(destination);
+        setResultStatus(crm);
+        submitting.current = false;
+        return;
+      }
       window.location.assign(destination);
     } catch {
       submitting.current = false;
@@ -604,6 +611,15 @@ export default function Quiz({ preview }) {
           >
             {resultStatus === 'loading' ? 'Готуємо результат…' : 'Підтвердити й побачити результат'}
           </button>
+          {pendingResult && (
+            <div role="status">
+              <p>{resultStatus === 'needs_review'
+                ? 'Ваш результат збережено. Контакти для консультації потребують перевірки.'
+                : 'Ваш результат збережено. Передачу контактів для консультації поки не підтверджено.'}</p>
+              <button type="button" onClick={() => window.location.assign(pendingResult)}>Переглянути результат</button>
+              {resultStatus === 'pending' && <button type="button" onClick={openResult}>Повторити передачу</button>}
+            </div>
+          )}
           {resultStatus === 'error' && <p role="alert">Не вдалося відкрити результат. Спробуйте ще раз.</p>}
         </div>
       )}
