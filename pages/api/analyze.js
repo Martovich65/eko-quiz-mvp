@@ -2,10 +2,21 @@ import { reservePublicAnalysis } from '../../lib/public-analysis-limit';
 import { publicQuiz, resultsEnabled } from '../../lib/quiz-environment';
 import { normalizeScan, sealAnalysis } from "../../lib/personal-skin-results";
 
+function frame(rectangle, width, height) {
+  const {left, top, width: faceWidth, height: faceHeight} = rectangle ?? {};
+  if (![left, top, faceWidth, faceHeight, width, height].every(Number.isInteger) ||
+      width < 1 || height < 1 || width > 1280 || height > 1280 || faceWidth < 1 || faceHeight < 1) return null;
+  const x = Math.max(0, left);
+  const y = Math.max(0, top);
+  const right = Math.min(width, left + faceWidth);
+  const bottom = Math.min(height, top + faceHeight);
+  return right > x && bottom > y ? [x / width, y / height, (right - x) / width, (bottom - y) / height] : null;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  const { image, faceppConsent } = req.body ?? {};
+  const { image, faceppConsent, width, height } = req.body ?? {};
   if (typeof image !== "string" || !image.trim()) {
     return res.status(400).json({ success: false, error: "Image required" });
   }
@@ -65,8 +76,9 @@ export default async function handler(req, res) {
       return res.status(422).json({ success: false, error: "Face++ returned no recognized skin result", diagnostics });
     }
 
-    if (publicQuiz) return res.status(200).json({ success: true, analysisToken: sealAnalysis(validated) });
-    return res.status(200).json({ success: true, details: result, diagnostics, analysisToken: resultsEnabled ? sealAnalysis(validated) : undefined });
+    const rectangle = frame(data.face_rectangle, width, height);
+    if (publicQuiz) return res.status(200).json({ success: true, analysisToken: sealAnalysis(validated), rectangle });
+    return res.status(200).json({ success: true, details: result, diagnostics, rectangle, analysisToken: resultsEnabled ? sealAnalysis(validated) : undefined });
   } catch {
     return res.status(502).json({ success: false, error: "Face++ response unavailable" });
   }

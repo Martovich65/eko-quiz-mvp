@@ -13,6 +13,47 @@ function normalizeUkrainianMobile(value) {
   return '+38' + national;
 }
 
+async function addSelfieToResult(url, selfie) {
+  const destination = new URL(url);
+  const params = new URLSearchParams(destination.hash.slice(1));
+  const access = params.get('access');
+  const packet = params.get('packet');
+  if (destination.origin !== 'https://eko-krasa-test.myshopify.com' || !access || !packet) return url;
+  const image = new Image();
+  image.src = selfie.image;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 360 / Math.max(image.naturalWidth, image.naturalHeight));
+  canvas.width = Math.round(image.naturalWidth * scale);
+  canvas.height = Math.round(image.naturalHeight * scale);
+  const drawing = canvas.getContext('2d');
+  if (!drawing) return url;
+  drawing.drawImage(image, 0, 0, canvas.width, canvas.height);
+  let thumbnail = canvas.toDataURL('image/jpeg', 0.65);
+  if (thumbnail.length > 20000) thumbnail = canvas.toDataURL('image/jpeg', 0.38);
+  if (thumbnail.length > 20000) {
+    canvas.width = Math.round(canvas.width * 0.65);
+    canvas.height = Math.round(canvas.height * 0.65);
+    drawing.drawImage(image, 0, 0, canvas.width, canvas.height);
+    thumbnail = canvas.toDataURL('image/jpeg', 0.5);
+  }
+  if (thumbnail.length > 20000) return url;
+  const keyBytes = Uint8Array.from(atob(access.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoder = new TextEncoder();
+  const body = encoder.encode(JSON.stringify({thumbnail, rectangle: selfie.rectangle, expires: Date.now() + 30 * 60000}));
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({
+    name: 'AES-GCM', iv, additionalData: encoder.encode('forever-selfie:' + packet),
+  }, key, body));
+  const bytes = new Uint8Array(iv.length + encrypted.length);
+  bytes.set(iv);
+  bytes.set(encrypted, iv.length);
+  params.set('selfie', btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''));
+  destination.hash = params.toString();
+  return destination.href;
+}
+
 export function getServerSideProps() {
   return { props: { preview: resultsEnabled } };
 }
@@ -25,6 +66,8 @@ export default function Quiz({ preview }) {
   const [storageConsent, setStorageConsent] = useState(false);
   const [crmConsent, setCrmConsent] = useState(false);
   const [scanError, setScanError] = useState(false);
+  const photoForResult = useRef(null);
+  const photoDimensions = useRef(null);
   const questionnaireId = useRef(null);
   const photoSubmitted = useRef(false);
   const submitting = useRef(false);
@@ -84,6 +127,7 @@ export default function Quiz({ preview }) {
     const snapshot = canvas.toDataURL('image/jpeg', 0.85);
     if (!snapshot.startsWith('data:image/jpeg;base64,')) return;
 
+    photoDimensions.current = {width: canvas.width, height: canvas.height};
     setPhoto(snapshot);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
@@ -91,6 +135,7 @@ export default function Quiz({ preview }) {
 
   const continueWithoutPhoto = () => {
     questionnaireId.current ??= crypto.randomUUID();
+    photoForResult.current = null;
     setAnalysisToken(null);
     setPhoto(null);
     setStep(2);
@@ -110,6 +155,7 @@ export default function Quiz({ preview }) {
         },
         body: JSON.stringify({
           image: photo,
+          ...photoDimensions.current,
           faceppConsent,
         }),
       });
@@ -118,6 +164,7 @@ export default function Quiz({ preview }) {
 
       if (preview && (!res.ok || !data.analysisToken)) throw new Error('Face++ scan failed');
       questionnaireId.current = null;
+      photoForResult.current = data.analysisToken ? {image: photo, rectangle: data.rectangle} : null;
       setAnalysisToken(data.analysisToken ?? null);
       setPhoto(null);
       setStep(2);
@@ -202,7 +249,10 @@ export default function Quiz({ preview }) {
       });
       if (!response.ok) throw new Error('Result unavailable');
       const { url } = await response.json();
-      window.location.assign(url);
+      const destination = photoForResult.current
+        ? await addSelfieToResult(url, photoForResult.current).catch(() => url)
+        : url;
+      window.location.assign(destination);
     } catch {
       submitting.current = false;
       setResultStatus('error');
@@ -523,6 +573,7 @@ export default function Quiz({ preview }) {
           <p><strong>Номер телефону:</strong> {answers.phone}</p>
 
           {preview && <>
+            {analysisToken && <p>Ваше селфі буде показано на сторінці результатів у цій вкладці.</p>}
             <p><label><input type="checkbox" checked={storageConsent}
               onChange={(event) => setStorageConsent(event.target.checked)} />
               Я погоджуюся на збереження відповідей, контактів{analysisToken ? ' і результатів Face++' : ''} для підготовки консультації та повторного доступу.
