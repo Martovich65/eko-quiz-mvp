@@ -314,6 +314,14 @@ export default function Quiz({ preview }) {
         <div>
           {!photo ? (
             <>
+              <section aria-labelledby="camera-instructions" style={{ maxWidth: '440px', margin: '0 auto 16px', textAlign: 'left' }}>
+                <h2 id="camera-instructions" style={{ margin: '0 0 8px', fontSize: '1.15rem' }}>Перед тим як зробити селфі</h2>
+                <ul style={{ margin: 0, paddingInlineStart: '1.25em' }}>
+                  <li>Зніміть макіяж та окуляри, а волосся зберіть у пучок.</li>
+                  <li>Подбайте про рівномірне освітлення обличчя та, за можливості, уникайте тіней.</li>
+                  <li>Тримайте обличчя по центру кадру та зберігайте нейтральний вираз.</li>
+                </ul>
+              </section>
               <video
                 ref={attachVideo}
                 autoPlay
