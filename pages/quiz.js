@@ -64,7 +64,6 @@ export default function Quiz({ preview }) {
   const [loading, setLoading] = useState(false);
   const [faceppConsent, setFaceppConsent] = useState(false);
   const [storageConsent, setStorageConsent] = useState(false);
-  const [crmConsent, setCrmConsent] = useState(false);
   const [scanError, setScanError] = useState(false);
   const photoForResult = useRef(null);
   const photoDimensions = useRef(null);
@@ -246,7 +245,7 @@ export default function Quiz({ preview }) {
       const response = await fetch('/api/quiz/result', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analysisToken, questionnaireId: questionnaireId.current, answers, consent: { storage: storageConsent, crm: crmConsent, facepp: photoSubmitted.current } }),
+        body: JSON.stringify({ analysisToken, questionnaireId: questionnaireId.current, answers, consent: { storage: storageConsent, crm: storageConsent, facepp: photoSubmitted.current } }),
       });
       if (!response.ok) throw new Error('Result unavailable');
       const { url, crm } = await response.json();
@@ -583,11 +582,8 @@ export default function Quiz({ preview }) {
             {analysisToken && <p>Ваше селфі буде показано на сторінці результатів у цій вкладці.</p>}
             <p><label><input type="checkbox" checked={storageConsent}
               onChange={(event) => setStorageConsent(event.target.checked)} />
-              Я погоджуюся на збереження відповідей, контактів{analysisToken ? ' і результатів Face++' : ''} для підготовки консультації та повторного доступу.
-            </label></p>
-            <p><label><input type="checkbox" checked={crmConsent}
-              onChange={(event) => setCrmConsent(event.target.checked)} />
-              Я погоджуюся на передачу контактів і підсумку анкети{analysisToken ? ' та аналізу' : ''} в Shopify для консультації.
+              Я погоджуюся на зберігання й обробку моїх даних для отримання рекомендацій віртуального косметолога,
+              зокрема на передачу контактів і підсумку квізу до картки клієнта в Shopify.
             </label></p>
           </>}
           <button
