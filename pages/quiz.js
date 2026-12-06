@@ -582,8 +582,7 @@ export default function Quiz({ preview }) {
             {analysisToken && <p>Ваше селфі буде показано на сторінці результатів у цій вкладці.</p>}
             <p><label><input type="checkbox" checked={storageConsent}
               onChange={(event) => setStorageConsent(event.target.checked)} />
-              Я погоджуюся на зберігання й обробку моїх даних для отримання рекомендацій віртуального косметолога,
-              зокрема на передачу контактів і підсумку квізу до картки клієнта в Shopify.
+              Я погоджуюся на зберігання й обробку моїх даних для отримання рекомендацій віртуального косметолога.
             </label></p>
           </>}
           <button
