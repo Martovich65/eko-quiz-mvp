@@ -67,3 +67,58 @@ test('every concern and offer fits the existing 8000-character encrypted Shopify
   }
   console.log('Verified combinations:',count,'; longest signed packet:',max);
 });
+
+test('ingredient explanations are matched to questionnaire and photo, all four Infinity products present', () => {
+  const oil = {...baseline, mainProblem:['Чорні цятки/вугрі','Постакне','Розширені пори'], primaryConcern:'Чорні цятки/вугрі', skinType:'Комбінована', waterReaction:'Жирний блиск'};
+  const result = generateRecommendations(report(oil,['Видимі висипання'],'photo'),'visual-example');
+  assert.equal(result.recommendationEngine.version,'1.1.0');
+  assert.equal(result.recommendationEngine.offer,'infinity');
+  assert.match(result.recommendations[0],/висипання/);
+  assert.match(result.recommendations[0],/сліди після висипань/);
+  assert.match(result.recommendations[0],/помітні пори/);
+  assert.match(result.recommendations[0],/комбінован/);
+  assert.match(result.recommendations[0],/алое вера/i);
+  assert.match(result.recommendations[1],/кокос/i);
+  assert.match(result.recommendations[1],/яблучн/i);
+  assert.match(result.recommendations[2],/пептид/i);
+  assert.match(result.recommendations[2],/гіалуронат/i);
+  assert.match(result.recommendations[3],/ніацинамід/i);
+  assert.match(result.recommendations[3],/гранат/i);
+  assert.match(result.recommendations[4],/колаген/i);
+  assert.match(result.recommendations[4],/рибу та пшеницю/i);
+  assert.equal(result.recommendations.length,6);
+  for (const product of ['Hydrating Cleanser','Firming Serum','Restoring Crème','Firming Complex']) {
+    assert.ok(result.recommendations.join(' ').includes(product));
+  }
+  const dry = generateRecommendations(report(), 'dry');
+  assert.match(dry.recommendations[1],/гліцерин/i);
+  assert.match(dry.recommendations[2],/гіалуронат/i);
+  assert.match(dry.recommendations[3],/сквалан/i);
+  assert.match(dry.recommendations[3],/жожоба/i);
+});
+
+test('photo-source isolation; no unverified observation or Infinity upsell for other offers', () => {
+  const noPhoto = generateRecommendations(report(baseline,['Видимі висипання'],'questionnaire'),'test');
+  assert.doesNotMatch(noPhoto.recommendations.join(' '),/селфі|На фото|висипання/i);
+  const allergy = generateRecommendations(report({...baseline,hasAllergies:'Так'}),'allergy');
+  assert.equal(allergy.recommendationEngine.offer,'consultation');
+  assert.doesNotMatch(allergy.recommendations.join(' '),/Forever by Infinity|Firming Complex|Hydrating Cleanser/);
+  assert.match(allergy.recommendations.join(' '),/алергії/);
+  const basic = generateRecommendations(report({...baseline,mainProblem:['Розширені пори'],primaryConcern:'Розширені пори',desiredResult:'Чиста шкіра'}),'basic');
+  assert.equal(basic.recommendationEngine.offer,'universal');
+  assert.doesNotMatch(basic.recommendations.join(' '),/Forever by Infinity|Firming Complex|Hydrating Cleanser/);
+  assert.match(basic.recommendations[0],/Універсальн(?:ий набір|ого набору)/);
+});
+
+test('multiple session seeds keep ingredient facts and offer consistent', () => {
+  const variants = new Set();
+  for (let n=0;n<200;n++) {
+    const result = generateRecommendations(report(), 'ingredient-case-'+n);
+    assert.equal(result.recommendationEngine.offer,'infinity');
+    assert.match(result.recommendations[4],/рибу та пшеницю/);
+    assert.doesNotMatch(result.recommendations.join(' '),/25%|гарантован|виліковує|органічн|SPF/);
+    variants.add(result.recommendations.join(' '));
+  }
+  assert.ok(variants.size >= 180);
+  console.log('Distinct ingredient-aware texts:', variants.size, 'of 200 sessions');
+});
