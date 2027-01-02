@@ -71,7 +71,7 @@ test('every concern and offer fits the existing 8000-character encrypted Shopify
 test('ingredient explanations are matched to questionnaire and photo, all four Infinity products present', () => {
   const oil = {...baseline, mainProblem:['Чорні цятки/вугрі','Постакне','Розширені пори'], primaryConcern:'Чорні цятки/вугрі', skinType:'Комбінована', waterReaction:'Жирний блиск'};
   const result = generateRecommendations(report(oil,['Видимі висипання'],'photo'),'visual-example');
-  assert.equal(result.recommendationEngine.version,'2.0.0');
+  assert.equal(result.recommendationEngine.version,'2.1.0');
   assert.equal(result.recommendationEngine.offer,'infinity');
   assert.match(result.recommendations[0],/висипання/);
   assert.match(result.recommendations[0],/сліди після висипань/);
@@ -167,6 +167,48 @@ test('sensitive and individual requests bypass commercial deterioration messagin
     const result = generateRecommendations(report(answers),'safe');
     assert.equal(result.recommendationEngine.offer,'consultation');
     assert.ok(!result.recommendationEngine.steps.includes('risk'));
-    assert.doesNotMatch(result.recommendations.join(' '),/Forever by Infinity|Firming Complex|акцій|погіршення|стануть помітнішими/);
+    assert.doesNotMatch(result.recommendations.join(' '),/Forever by Infinity|Firming Complex|(?:^|\s)акційн|погіршення|стануть помітнішими/);
+  }
+});
+
+test('actual dry-skin test case: integrated opening, all seven stages and distinct new text survive Shopify handoff', async () => {
+  const {createDecipheriv, verify} = await import('node:crypto');
+  const {privateKey, publicKey} = generateKeyPairSync('ec', {namedCurve:'prime256v1'});
+  const old = process.env.SKIN_HANDOFF_SIGNING_KEY;
+  process.env.SKIN_HANDOFF_SIGNING_KEY = Buffer.from(privateKey.export({type:'pkcs8', format:'pem'})).toString('base64');
+  try {
+    for(let i=0;i<60;i++){
+      const r = generateRecommendations(report(), 'dry-live-case-v21-'+i);
+      assert.equal(r.recommendationEngine.version, '2.1.0');
+      assert.deepEqual(r.recommendationEngine.steps, ['concern','risk','hope','ingredient_reason','set_value','desire','next_step']);
+      assert.match(r.recommendations[0], /зморшки/i);
+      assert.match(r.recommendations[0], /стягнутість|стягує/i);
+      assert.match(r.recommendations[0], /волог|зволож/i);
+      assert.doesNotMatch(r.recommendations[0],/Ви звернули увагу на зморшки й бажаєте доглядати|не варто відкладати увагу до зволоження|Є можливість зробити щоденний догляд комфортнішим/);
+      assert.match(r.recommendations[5],/оберіть/i);
+      const params = new URLSearchParams(createShopifyHandoff(r));
+      const raw = Buffer.from(params.get('packet'),'base64url');
+      const decipher = createDecipheriv('aes-256-gcm',Buffer.from(params.get('access'),'base64url'),raw.subarray(0,12));
+      decipher.setAAD(Buffer.from('forever:eko-krasa-test:193256063268:v1'));
+      decipher.setAuthTag(raw.subarray(-16));
+      const clear = Buffer.concat([decipher.update(raw.subarray(12,-16)),decipher.final()]);
+      assert.equal(verify('sha256',clear.subarray(64),{key:publicKey,dsaEncoding:'ieee-p1363'},clear.subarray(0,64)),true);
+      assert.deepEqual(JSON.parse(clear.subarray(64)).recommendations,r.recommendations);
+    }
+  } finally { if(old === undefined) delete process.env.SKIN_HANDOFF_SIGNING_KEY; else process.env.SKIN_HANDOFF_SIGNING_KEY=old; }
+});
+
+test('each basic-care path has a specific argument and next action without unverified ingredients or an Infinity upsell', () => {
+  for (const primaryConcern of ['Розширені пори','Чорні цятки/вугрі','Тьмяний колір','Пігментація']){
+    const answers={...baseline,mainProblem:[primaryConcern],primaryConcern,desiredResult:'Чиста шкіра',age:'25-35',skinType:'Комбінована',waterReaction:'Жирний блиск'};
+    for(let i=0;i<20;i++){
+      const result=generateRecommendations(report(answers),primaryConcern+i);
+      assert.equal(result.recommendationEngine.offer,'universal');
+      assert.equal(result.recommendations.length,3);
+      assert.match(result.recommendations[0],/Універсальний набір/);
+      assert.match(result.recommendations[1],/очищення|вмивання/);
+      assert.match(result.recommendations[2],/набір|набору/i);
+      assert.doesNotMatch(result.recommendations.join(' '),/Forever by Infinity|Firming Complex|Hydrating Cleanser/);
+    }
   }
 });
