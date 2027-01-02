@@ -71,7 +71,7 @@ test('every concern and offer fits the existing 8000-character encrypted Shopify
 test('ingredient explanations are matched to questionnaire and photo, all four Infinity products present', () => {
   const oil = {...baseline, mainProblem:['Чорні цятки/вугрі','Постакне','Розширені пори'], primaryConcern:'Чорні цятки/вугрі', skinType:'Комбінована', waterReaction:'Жирний блиск'};
   const result = generateRecommendations(report(oil,['Видимі висипання'],'photo'),'visual-example');
-  assert.equal(result.recommendationEngine.version,'1.1.0');
+  assert.equal(result.recommendationEngine.version,'2.0.0');
   assert.equal(result.recommendationEngine.offer,'infinity');
   assert.match(result.recommendations[0],/висипання/);
   assert.match(result.recommendations[0],/сліди після висипань/);
@@ -121,4 +121,52 @@ test('multiple session seeds keep ingredient facts and offer consistent', () => 
   }
   assert.ok(variants.size >= 180);
   console.log('Distinct ingredient-aware texts:', variants.size, 'of 200 sessions');
+});
+
+test('shared knowledge: selected risk and matching hope appear in sequence before facts and set value', async () => {
+  const { CONCERN_GUIDANCE, EXTRA_GUIDANCE, KNOWLEDGE_VERSION, COMMERCIAL_RULES, PRODUCT_KNOWLEDGE } =
+    await import('../lib/forever-intelligent-knowledge-base.js');
+  assert.equal(Object.keys(CONCERN_GUIDANCE).length, 10);
+  assert.equal(Object.keys(PRODUCT_KNOWLEDGE).length, 4);
+  assert.equal(COMMERCIAL_RULES.target.shareOfSoldSets, 0.8);
+  assert.equal(COMMERCIAL_RULES.logicPrivilegePercent, 5);
+  for (const [need, input] of [
+    ['Зморшки', {...baseline, skinType:'Нормальна',waterReaction:'Норма'}],
+    ['dryness', baseline],
+    ['Пігментація', {...baseline, mainProblem:['Пігментація'],primaryConcern:'Пігментація',skinType:'Нормальна',waterReaction:'Норма',desiredResult:'Сяйво'}],
+    ['Тьмяний колір', {...baseline,mainProblem:['Тьмяний колір'],primaryConcern:'Тьмяний колір',skinType:'Нормальна',waterReaction:'Норма',desiredResult:'Сяйво'}],
+    ['Чорні цятки/вугрі', {...baseline,mainProblem:['Чорні цятки/вугрі'],primaryConcern:'Чорні цятки/вугрі',skinType:'Комбінована',waterReaction:'Жирний блиск'}],
+    ['Розширені пори', {...baseline,mainProblem:['Розширені пори'],primaryConcern:'Розширені пори',skinType:'Жирна',waterReaction:'Жирний блиск'}],
+  ]) {
+    const guidance = CONCERN_GUIDANCE[need] ?? EXTRA_GUIDANCE[need];
+    for (let i=0;i<60;i++) {
+      const result = generateRecommendations(report(input), need+'-'+i);
+      assert.equal(result.recommendationEngine.knowledgeVersion,KNOWLEDGE_VERSION);
+      assert.equal(result.recommendationEngine.guidance,need);
+      assert.equal(result.recommendationEngine.offer,'infinity');
+      const opening = result.recommendations[0];
+      const risk = guidance.risk.find(t=>opening.includes(t));
+      const hope = guidance.hope.find(t=>opening.includes(t));
+      assert.ok(risk && hope && opening.indexOf(risk)<opening.indexOf(hope), need);
+      assert.deepEqual(result.recommendationEngine.steps,COMMERCIAL_RULES.steps);
+      for (const product of Object.values(PRODUCT_KNOWLEDGE)) {
+        assert.ok(result.recommendations.slice(1,5).some(t=>t.includes(product.name)),product.name);
+      }
+      assert.match(result.recommendations[5],/пакет|комплектаці|пропозиці/);
+    }
+  }
+});
+
+test('sensitive and individual requests bypass commercial deterioration messaging', () => {
+  for (const answers of [
+    {...baseline,hasAllergies:'Так'},
+    {...baseline,waterReaction:'Почервоніння'},
+    {...baseline,primaryConcern:'Акне / Висипання',mainProblem:['Акне / Висипання']},
+    {...baseline,primaryConcern:'Набряки',mainProblem:['Набряки']},
+  ]) {
+    const result = generateRecommendations(report(answers),'safe');
+    assert.equal(result.recommendationEngine.offer,'consultation');
+    assert.ok(!result.recommendationEngine.steps.includes('risk'));
+    assert.doesNotMatch(result.recommendations.join(' '),/Forever by Infinity|Firming Complex|акцій|погіршення|стануть помітнішими/);
+  }
 });
